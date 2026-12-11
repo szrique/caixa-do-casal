@@ -1,0 +1,141 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Importar dados</title>
+<style>
+:root{--bg:#ECF2F0;--surface:#fff;--surface-2:#EDF3F1;--fg:#12201D;--muted:#5A6C69;--line:#D7E1DE;--accent:#0B6B63;--accent-ink:#fff;--bad:#A2302A;--ok:#23704F}
+@media (prefers-color-scheme:dark){:root{--bg:#0E1816;--surface:#16231F;--surface-2:#1C2D29;--fg:#E7F0EE;--muted:#9BB0AC;--line:#2A3D39;--accent:#4FB8AA;--accent-ink:#06211E;--bad:#F08A82;--ok:#7BD3A5}}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,sans-serif;padding:24px max(16px,env(safe-area-inset-left,0px)) 40px}
+main{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+h1{margin:0;font-size:24px}
+p{margin:0;color:var(--muted)}
+textarea{width:100%;min-height:180px;box-sizing:border-box;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--fg);padding:12px;font:13px/1.4 ui-monospace,monospace}
+button{min-height:48px;border:0;border-radius:12px;background:var(--accent);color:var(--accent-ink);font:700 16px system-ui,sans-serif;cursor:pointer}
+button:disabled{opacity:.5}
+#out{white-space:pre-wrap;color:var(--fg)}
+.err{color:var(--bad)} .ok{color:var(--ok)}
+#login{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:24px max(16px,env(safe-area-inset-left,0px));background:var(--bg,#ECF2F0);color:var(--fg,#12201D);font-family:var(--font-body,system-ui,sans-serif);overflow:auto}
+#login[hidden]{display:none!important}
+#login form{width:100%;max-width:360px;display:flex;flex-direction:column;gap:14px;background:var(--surface,#fff);border-radius:20px;padding:28px 22px;box-shadow:0 1px 2px rgba(14,44,40,.05),0 8px 24px rgba(14,44,40,.07)}
+#login .lg-logo{width:48px;height:48px}
+#login .lg-logo svg{width:100%;height:100%;display:block}
+#login .lg-logo rect{fill:var(--accent,#0B6B63)}
+#login .lg-logo circle{fill:var(--accent-ink,#fff)}
+#login h1{margin:0;font:700 24px/1.1 var(--font-display,system-ui,sans-serif);letter-spacing:-.01em}
+#login .lg-sub{margin:0;color:var(--muted,#5A6C69);font-size:14px}
+#login label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted,#5A6C69)}
+#login input{font:500 16px var(--font-body,system-ui,sans-serif);min-height:46px;padding:0 12px;border-radius:12px;border:1px solid var(--line,#D7E1DE);background:var(--surface-2,#EDF3F1);color:var(--fg,#12201D)}
+#login input:focus-visible{outline:2px solid var(--accent,#0B6B63);outline-offset:1px}
+#login .lg-err{margin:0;min-height:18px;font-size:13px;color:var(--bad,#A2302A)}
+#login button{min-height:48px;border:0;border-radius:12px;background:var(--accent,#0B6B63);color:var(--accent-ink,#fff);font:700 16px var(--font-body,system-ui,sans-serif);cursor:pointer}
+#login button:disabled{opacity:.6}
+
+</style></head><body>
+<main>
+  <h1>Importar dados do app antigo</h1>
+  <p>Cole abaixo o texto exportado pelo app antigo (Plano &rsaquo; Exportar dados) e toque em Importar. Pode repetir sem medo: os lançamentos são gravados com o mesmo código, então não duplicam.</p>
+  <textarea id="json" placeholder="Cole aqui o texto exportado" spellcheck="false"></textarea>
+  <button id="go" type="button">Importar</button>
+  <p id="out" role="status"></p>
+</main>
+<div id="login" hidden>
+  <form id="login-form" autocomplete="on">
+    <div class="lg-logo" aria-hidden="true"><svg viewBox="0 0 32 32"><rect width="32" height="32" rx="10"/><circle cx="12.5" cy="16" r="6.2"/><circle cx="19.5" cy="16" r="6.2" opacity=".7"/></svg></div>
+    <h1>Caixa do Casal</h1>
+    <p class="lg-sub">Entre com o e-mail e a senha de vocês.</p>
+    <label>E-mail<input id="lg-email" type="email" name="username" autocomplete="username" inputmode="email" autocapitalize="none" required></label>
+    <label>Senha<input id="lg-pass" type="password" name="password" autocomplete="current-password" required></label>
+    <p id="lg-err" class="lg-err" role="alert"></p>
+    <button id="lg-ok" type="submit">Entrar</button>
+  </form>
+</div>
+<style>
+#login{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:24px max(16px,env(safe-area-inset-left,0px));background:var(--bg,#ECF2F0);color:var(--fg,#12201D);font-family:var(--font-body,system-ui,sans-serif);overflow:auto}
+#login[hidden]{display:none!important}
+#login form{width:100%;max-width:360px;display:flex;flex-direction:column;gap:14px;background:var(--surface,#fff);border-radius:20px;padding:28px 22px;box-shadow:0 1px 2px rgba(14,44,40,.05),0 8px 24px rgba(14,44,40,.07)}
+#login .lg-logo{width:48px;height:48px}
+#login .lg-logo svg{width:100%;height:100%;display:block}
+#login .lg-logo rect{fill:var(--accent,#0B6B63)}
+#login .lg-logo circle{fill:var(--accent-ink,#fff)}
+#login h1{margin:0;font:700 24px/1.1 var(--font-display,system-ui,sans-serif);letter-spacing:-.01em}
+#login .lg-sub{margin:0;color:var(--muted,#5A6C69);font-size:14px}
+#login label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted,#5A6C69)}
+#login input{font:500 16px var(--font-body,system-ui,sans-serif);min-height:46px;padding:0 12px;border-radius:12px;border:1px solid var(--line,#D7E1DE);background:var(--surface-2,#EDF3F1);color:var(--fg,#12201D)}
+#login input:focus-visible{outline:2px solid var(--accent,#0B6B63);outline-offset:1px}
+#login .lg-err{margin:0;min-height:18px;font-size:13px;color:var(--bad,#A2302A)}
+#login button{min-height:48px;border:0;border-radius:12px;background:var(--accent,#0B6B63);color:var(--accent-ink,#fff);font:700 16px var(--font-body,system-ui,sans-serif);cursor:pointer}
+#login button:disabled{opacity:.6}
+</style>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+/* Ponte: o app foi feito para um banco com doc()/collection()/onSnapshot(); o Firestore tem essa mesma API.
+   Aqui só entra o login (e-mail e senha) e a entrega do banco depois que a pessoa entra. */
+(function(){
+  var cfg={"apiKey": "AIzaSyA_dWPUBEuSv0irwe7wAONtFjkfd5fWJ1I", "authDomain": "caixa-do-casal-fb0df.firebaseapp.com", "projectId": "caixa-do-casal-fb0df", "storageBucket": "caixa-do-casal-fb0df.firebasestorage.app", "messagingSenderId": "279850691818", "appId": "1:279850691818:web:a4a0d44d3ebdd8845c3b93"};
+  var ov=document.getElementById('login'), form=document.getElementById('login-form'),
+      err=document.getElementById('lg-err'), btn=document.getElementById('lg-ok');
+  var resolveUser, ready=new Promise(function(r){ resolveUser=r; });
+  var auth=null, fs=null;
+  function msg(e){
+    var c=(e&&e.code)||'';
+    if(/invalid-credential|wrong-password|user-not-found|invalid-email/.test(c)) return 'E-mail ou senha incorretos.';
+    if(/too-many-requests/.test(c)) return 'Muitas tentativas. Espere um pouco e tente de novo.';
+    if(/network/.test(c)) return 'Sem conexão. Verifique a internet.';
+    return 'Não foi possível entrar. Tente de novo.';
+  }
+  try{
+    if(typeof firebase==='undefined') throw new Error('sdk');
+    firebase.initializeApp(cfg);
+    auth=firebase.auth(); fs=firebase.firestore();
+    try{ fs.enablePersistence({synchronizeTabs:true}).catch(function(){}); }catch(x){}
+    auth.onAuthStateChanged(function(u){
+      if(u){ ov.hidden=true; resolveUser(u); } else { ov.hidden=false; }
+    });
+  }catch(e){
+    ov.hidden=false; err.textContent='Não foi possível carregar o Firebase. Verifique a internet e recarregue.';
+    btn.disabled=true;
+  }
+  form.addEventListener('submit',function(ev){
+    ev.preventDefault(); if(!auth) return;
+    err.textContent=''; btn.disabled=true;
+    auth.signInWithEmailAndPassword(document.getElementById('lg-email').value.trim(),document.getElementById('lg-pass').value)
+      .catch(function(e){ err.textContent=msg(e); })
+      .then(function(){ btn.disabled=false; });
+  });
+  window.claude={
+    use:function(name){
+      return ready.then(function(u){
+        if(name==='db') return fs;
+        if(name==='user') return {id:function(){return Promise.resolve(u.uid);},can:function(){return Promise.resolve(true);}};
+        throw new Error('capability desconhecida: '+name);
+      });
+    }
+  };
+})();
+</script>
+<script>
+(function(){
+  var out=document.getElementById('out'), go=document.getElementById('go'), ta=document.getElementById('json');
+  function say(t,c){ out.className=c||''; out.textContent=t; }
+  function clean(o){ var r={}; Object.keys(o).forEach(function(k){ if(k!=='id'&&o[k]!==undefined) r[k]=o[k]; }); return r; }
+  go.addEventListener('click',function(){
+    var d; try{ d=JSON.parse(ta.value); }catch(e){ say('O texto colado não é válido. Copie de novo, inteiro, no app antigo.','err'); return; }
+    if(!d||!d.config||!Array.isArray(d.lancamentos)||!Array.isArray(d.entradas)){ say('Formato inesperado: faltam config, lancamentos ou entradas.','err'); return; }
+    go.disabled=true; say('Importando...');
+    window.claude.use('db').then(function(db){
+      var ops=[{p:'config/casal',d:d.config}];
+      d.lancamentos.forEach(function(l){ ops.push({p:'lancamentos/'+l.id,d:clean(l)}); });
+      d.entradas.forEach(function(e){ ops.push({p:'entradas/'+e.id,d:clean(e)}); });
+      var chain=Promise.resolve(), i=0;
+      while(i<ops.length){
+        (function(part){
+          chain=chain.then(function(){ var b=db.batch(); part.forEach(function(o){ b.set(db.doc(o.p),o.d); }); return b.commit(); });
+        })(ops.slice(i,i+400));
+        i+=400;
+      }
+      return chain.then(function(){ say('Pronto! Importados: '+d.lancamentos.length+' lançamentos, '+d.entradas.length+' entradas e o plano (config).\nAgora abra o app normal.','ok'); });
+    }).catch(function(e){ say('Erro ao importar: '+(e&&e.message?e.message:e),'err'); })
+      .then(function(){ go.disabled=false; });
+  });
+})();
+</script></body></html>
