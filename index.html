@@ -524,6 +524,7 @@ function blankConfig(){
     poupancaPct:0.2,
     mesesReserva:6,
     verba:{henrique:0,amanda:0},
+    verbaAjuste:{henrique:0,amanda:0},
     metas:[
       {id:'reserva',nome:'Reserva de emergência',guardado:0,alvo:null,pct:0.6},
       {id:'casal',nome:'Meta do casal',guardado:0,alvo:0,pct:0.2},
@@ -546,6 +547,7 @@ function normalize(raw){
     poupancaPct:Number.isFinite(r.poupancaPct)?r.poupancaPct:b.poupancaPct,
     mesesReserva:Number.isFinite(r.mesesReserva)?r.mesesReserva:b.mesesReserva,
     verba:Object.assign({},b.verba,r.verba||{}),
+    verbaAjuste:Object.assign({},b.verbaAjuste,r.verbaAjuste||{}),
     metas:Array.isArray(r.metas)&&r.metas.length?r.metas.map(x=>Object.assign({},x)):b.metas,
     fixos:Array.isArray(r.fixos)?r.fixos.map(x=>Object.assign({},x)):[]
   };
@@ -600,6 +602,19 @@ function mesOrc(l){
 function addMeses(iso,i){ const p=iso.split('-').map(Number); return localISO(diaNoMes(p[0],p[1]-1+i,p[2])); }
 
 /* ---------- cálculos ---------- */
+/* verba pessoal acumulada: o que sobrou (ou faltou) da verba em cada mês desde o início, até o mês anterior ao de key */
+function acumVerba(key){
+  const c=S.config, trk=c.fixos.filter(f=>f.acompanhar).map(f=>f.id), out={Henrique:0,Amanda:0};
+  const ms=[]; for(let m=INICIO_MES;m<key;){ ms.push(m); const y=+m.slice(0,4), mo=+m.slice(5,7); m=mo===12?(y+1)+'-01':y+'-'+pad(mo+1); }
+  ms.forEach(m=>{
+    ['Henrique','Amanda'].forEach(q=>{
+      const g=S.lanc.filter(l=>l.mes===m&&!l.reemb&&l.quem===q&&!(l.fixoId&&trk.indexOf(l.fixoId)>=0)).reduce((a,l)=>a+num(l.valor),0);
+      out[q]+=num(c.verba[q.toLowerCase()])-g;
+    });
+  });
+  out.Henrique+=num((c.verbaAjuste||{}).henrique); out.Amanda+=num((c.verbaAjuste||{}).amanda);
+  out.meses=ms.length; return out;
+}
 function calc(prev){
   const c=S.config,key=monthKey(S.month);
   const entMes=S.entradas.filter(e=>e.mes===key);
@@ -951,6 +966,13 @@ function painelView(){
         '<div class="total"><span>'+(dif>0.005?'Falta cobrir com cartão ou Pix':'O VR cobre a comida dos fixos e sobra')+'</span><span class="num" style="color:var('+(dif>0.005?'--warn':'--ok')+')">'+brl(Math.abs(dif))+'</span></div>':'')+
       '</section>';
   }
+  const ac=acumVerba(monthKey(S.month));
+  const acRows=[['Henrique',k.vH,k.gH],['Amanda',k.vA,k.gA]].map(x=>{
+    const ant=ac[x[0]], resta=x[1]-x[2], tot=ant+resta;
+    return '<div class="aporte-row"><span><span style="font-weight:600">'+esc(x[0])+'</span>'+sub('Guardado dos meses anteriores '+brl(ant))+sub('Verba deste mês: '+(resta<-0.005?'passou '+brl(-resta):'resta '+brl(resta)))+'</span><span style="text-align:right"><b class="num"'+(tot<-0.005?' style="color:var(--bad)"':'')+'>'+brl(tot)+'</b>'+sub('disponível agora')+'</span></div>';
+  }).join('');
+  const acumHtml='<section class="card cd s-half s-acum">'+cabeca('Verba pessoal acumulada','alta','t-pessoal')+acRows+
+    '<p class="hint">Cada mês, o que sobra da verba de cada um fica guardado aqui. Para uma compra maior que a verba do mês, vale o total disponível. Quando passa da verba, o que passou sai do acumulado.'+(S.canWrite?' Ajuste um saldo inicial no Plano.':'')+'</p></section>';
   let entHtml='';
   if(k.rcReal.recebido>0||k.rcReal.detalhado){
     const rc=k.rcReal;
@@ -961,7 +983,7 @@ function painelView(){
 
   return gastoHtml+hero+
     fixHtml+'<div class="s-side">'+entHtml+mesHtml+'</div>'+
-    cartaoHtml+vrHtml+
+    cartaoHtml+vrHtml+acumHtml+
     '<section class="card cd s-half s-cat">'+cabeca('Gastos do casal por categoria','pizza','t-var')+catHtml+'</section>'+
     '<section class="card cd s-half s-guardar">'+cabeca('Guardar e investir neste mês','alta','t-guardar')+ap+'<div class="total"><span>Total a guardar</span><span class="num">'+brl(k.aporte)+'</span></div></section>';
 }
@@ -1051,7 +1073,11 @@ function planoView(){
     '<section><h2>Verba pessoal</h2><div class="card"><div class="grid2">'+
     '<label class="field"><span>Henrique (R$ por mês)</span><input class="in" type="number" inputmode="decimal" step="any" min="0" data-bind="verba.henrique" data-kind="num" value="'+numAttr(c.verba.henrique)+'"'+dis+'></label>'+
     '<label class="field"><span>Amanda (R$ por mês)</span><input class="in" type="number" inputmode="decimal" step="any" min="0" data-bind="verba.amanda" data-kind="num" value="'+numAttr(c.verba.amanda)+'"'+dis+'></label></div>'+
-    '<p class="hint" style="margin:12px 0 0">Cada um gasta a sua verba como quiser. Sobra para os gastos variáveis do casal: <b class="num">'+d('orc')+'</b> por mês.</p></div></section>'+
+    '<p class="hint" style="margin:12px 0 0">Cada um gasta a sua verba como quiser. Sobra para os gastos variáveis do casal: <b class="num">'+d('orc')+'</b> por mês.</p>'+
+    '<p class="lab" style="margin:16px 0 6px;font-size:13px">Saldo guardado de antes (R$)</p><div class="grid2">'+
+    '<label class="field"><span>Henrique</span><input class="in" type="number" inputmode="decimal" step="any" data-bind="verbaAjuste.henrique" data-kind="num" value="'+numAttr(c.verbaAjuste.henrique)+'"'+dis+'></label>'+
+    '<label class="field"><span>Amanda</span><input class="in" type="number" inputmode="decimal" step="any" data-bind="verbaAjuste.amanda" data-kind="num" value="'+numAttr(c.verbaAjuste.amanda)+'"'+dis+'></label></div>'+
+    '<p class="hint" style="margin:12px 0 0">Entra no acumulado da verba pessoal no Painel. Use para o que já estava guardado antes de novembro/2026 ou para acertos entre vocês (pode ser negativo).</p></div></section>'+
     (typeof window.__extraPlano==='function'?window.__extraPlano():'');
 }
 
