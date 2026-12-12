@@ -1,4 +1,14 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/png" href="icon-192.png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="theme-color" content="#0B6B63" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#12201D" media="(prefers-color-scheme: dark)"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Caixa do Casal"><meta name="apple-mobile-web-app-status-bar-style" content="default"></head><body>
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><style>
+/* esconder valores: o olho no cabeçalho borra todo valor em reais (e os campos do Plano) */
+.eye{width:36px;height:36px;flex:none;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--fg);display:grid;place-items:center;cursor:pointer;padding:0}
+.eye .ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.eye .eye-shut{display:none}
+.hide-vals .eye .eye-open{display:none}
+.hide-vals .eye .eye-shut{display:inline}
+.hide-vals .eye{background:var(--accent-soft);color:var(--accent)}
+.hide-vals .mv,.hide-vals .mv *{color:transparent!important;text-shadow:0 0 10px rgba(110,125,122,.9)!important;user-select:none;-webkit-user-select:none}
+.hide-vals #view input[data-bind]{color:transparent!important;text-shadow:0 0 9px rgba(110,125,122,.9)!important}
+</style><link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/png" href="icon-192.png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="theme-color" content="#0B6B63" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#12201D" media="(prefers-color-scheme: dark)"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Caixa do Casal"><meta name="apple-mobile-web-app-status-bar-style" content="default"></head><body>
 <title>Caixa do Casal</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Figtree:wght@400;500;600;700&display=swap">
 <style>
@@ -287,6 +297,7 @@ body.v-painel #view{gap:18px}
       <span class="lbl" id="month-lbl"></span>
       <button class="step" data-act="next" aria-label="Próximo mês"><svg class="ic" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
     </div>
+    <button type="button" class="eye" id="eye" aria-pressed="false" aria-label="Esconder valores" title="Esconder valores"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path class="eye-open" d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle class="eye-open" cx="12" cy="12" r="3"/><path class="eye-shut" d="M3 3l18 18M10.6 5.1A9.6 9.6 0 0112 5c6.4 0 10 7 10 7a17 17 0 01-3.2 4.1M6.5 6.6C3.9 8.3 2 12 2 12s3.6 7 10 7a9.7 9.7 0 004.3-1M9.9 9.9a3 3 0 004.2 4.2"/></svg></button>
   </div>
 </header>
 
@@ -1495,4 +1506,53 @@ boot();
 </script>
 
 <script>try{if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}}catch(e){}</script>
+<script>
+/* Esconder valores: marca todo texto "R$ ..." com a classe mv e liga/desliga a classe hide-vals no <html>. */
+(function(){
+  var KEY='cc-hide-vals', root=document.documentElement, btn=document.getElementById('eye');
+  var RE=/-?\s*R\$[\s\u00a0]*-?[\d.]+(?:,\d{1,2})?/g;
+  var SKIP={SCRIPT:1,STYLE:1,TEXTAREA:1,INPUT:1,OPTION:1,SELECT:1,NOSCRIPT:1};
+  function wrapText(n){
+    var v=n.nodeValue; RE.lastIndex=0;
+    if(!v||v.indexOf('R$')<0) return;
+    var m, last=0, frag=null;
+    while((m=RE.exec(v))){
+      if(!frag) frag=document.createDocumentFragment();
+      if(m.index>last) frag.appendChild(document.createTextNode(v.slice(last,m.index)));
+      var sp=document.createElement('span'); sp.className='mv'; sp.textContent=m[0]; frag.appendChild(sp);
+      last=m.index+m[0].length;
+    }
+    if(!frag) return;
+    if(last<v.length) frag.appendChild(document.createTextNode(v.slice(last)));
+    n.parentNode.replaceChild(frag,n);
+  }
+  function scan(){
+    var skipRoot=document.getElementById('login');
+    var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,{acceptNode:function(n){
+      var p=n.parentNode; if(!p||SKIP[p.nodeName]) return NodeFilter.FILTER_REJECT;
+      if(p.closest&&(p.closest('.mv')||(skipRoot&&skipRoot.contains(p)))) return NodeFilter.FILTER_REJECT;
+      return n.nodeValue&&n.nodeValue.indexOf('R$')>=0?NodeFilter.FILTER_ACCEPT:NodeFilter.FILTER_REJECT;
+    }});
+    var list=[], n; while((n=w.nextNode())) list.push(n);
+    list.forEach(wrapText);
+    /* números grandes do Painel: "R$" e centavos ficam em spans separados, então marcamos o elemento todo */
+    var cur=document.querySelectorAll('.cur');
+    for(var i=0;i<cur.length;i++){ var pe=cur[i].parentElement; if(pe&&!pe.classList.contains('mv')) pe.classList.add('mv'); }
+  }
+  var pend=false;
+  function later(){ if(pend) return; pend=true; (window.requestAnimationFrame||setTimeout)(function(){ pend=false; scan(); }); }
+  var mo=new MutationObserver(function(){ scan(); });
+  function start(){ scan(); mo.observe(document.body,{childList:true,subtree:true,characterData:true}); }
+  function set(on){
+    root.classList.toggle('hide-vals',on);
+    btn.setAttribute('aria-pressed',on?'true':'false');
+    var t=on?'Mostrar valores':'Esconder valores'; btn.setAttribute('aria-label',t); btn.title=t;
+    try{ localStorage.setItem(KEY,on?'1':'0'); }catch(e){}
+  }
+  var on=false; try{ on=localStorage.getItem(KEY)==='1'; }catch(e){}
+  set(on);
+  btn.addEventListener('click',function(){ set(!root.classList.contains('hide-vals')); });
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',start); else start();
+})();
+</script>
 </body></html>
