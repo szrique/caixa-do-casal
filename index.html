@@ -314,6 +314,17 @@ body.v-painel #view{gap:18px}
   <button class="tab" data-act="tab" data-view="plano"><svg class="ic" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Plano</button>
 </div></nav>
 
+<div class="sheet" id="sal" hidden>
+  <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="sal-title">
+    <h2 id="sal-title">Atualizar saldo</h2>
+    <div class="form">
+      <p class="hint" id="sal-info" style="margin:0"></p>
+      <div class="money"><span>R$</span><input id="sal-v" type="text" inputmode="decimal" placeholder="0,00" autocomplete="off" aria-label="Quanto tem hoje"></div>
+      <p class="hint" id="sal-dif" style="margin:0"></p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn primary" id="sal-ok">Salvar</button><button type="button" class="btn" id="sal-x">Cancelar</button></div>
+    </div>
+  </div>
+</div>
 <div class="sheet" id="imp" hidden>
   <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="imp-title">
     <h2 id="imp-title">Importar lançamentos</h2>
@@ -554,7 +565,7 @@ function normalize(raw){
 }
 
 const S={
-  view:'painel',month:startMonth(),config:blankConfig(),lanc:[],filter:'Todos',confirm:null,
+  view:'painel',month:startMonth(),config:blankConfig(),lanc:[],filter:'Todos',cat:'',catAll:false,confirm:null,
   seenCfg:false,seenLanc:false,okCfg:false,okLanc:false,slow:false,nodb:false,
   canWrite:true,dirty:false,saving:false,saveT:null,entradas:[],seenEnt:false,confirmE:null
 };
@@ -969,7 +980,8 @@ function painelView(){
   const ac=acumVerba(monthKey(S.month));
   const acRows=[['Henrique',k.vH,k.gH],['Amanda',k.vA,k.gA]].map(x=>{
     const ant=ac[x[0]], resta=x[1]-x[2], tot=ant+resta;
-    return '<div class="aporte-row"><span><span style="font-weight:600">'+esc(x[0])+'</span>'+sub('Guardado dos meses anteriores '+brl(ant))+sub('Verba deste mês: '+(resta<-0.005?'passou '+brl(-resta):'resta '+brl(resta)))+'</span><span style="text-align:right"><b class="num"'+(tot<-0.005?' style="color:var(--bad)"':'')+'>'+brl(tot)+'</b>'+sub('disponível agora')+'</span></div>';
+    const aj=num((S.config.verbaAjuste||{})[x[0].toLowerCase()]);
+    return '<div class="aporte-row"><span><span style="font-weight:600">'+esc(x[0])+'</span>'+sub('Guardado dos meses anteriores '+brl(ant))+(Math.abs(aj)>=0.005?sub('Inclui ajuste/rendimento de '+brl(aj)):'')+sub('Verba deste mês: '+(resta<-0.005?'passou '+brl(-resta):'resta '+brl(resta)))+'</span><span style="text-align:right"><b class="num"'+(tot<-0.005?' style="color:var(--bad)"':'')+'>'+brl(tot)+'</b>'+sub('disponível agora')+(S.canWrite?'<button class="mini" data-act="sal-open" data-q="'+x[0]+'" style="margin-top:6px">Atualizar saldo</button>':'')+'</span></div>';
   }).join('');
   const acumHtml='<section class="card cd s-half s-acum">'+cabeca('Verba pessoal acumulada','alta','t-pessoal')+acRows+
     '<p class="hint">Cada mês, o que sobra da verba de cada um fica guardado aqui. Para uma compra maior que a verba do mês, vale o total disponível. Quando passa da verba, o que passou sai do acumulado.'+(S.canWrite?' Ajuste um saldo inicial no Plano.':'')+'</p></section>';
@@ -992,7 +1004,24 @@ function gastosView(){
   const k=calc(), mn=monthName(S.month);
   const todos=k.mesTodos.slice().sort((a,b)=>(b.data||'').localeCompare(a.data||'')||num(b.criado)-num(a.criado));
   const fl=S.filter, cc=CARTOES.find(c=>c.curto===fl);
-  const list=fl==='Todos'?todos:cc?todos.filter(l=>ehCartao(l)&&cartaoDe(l)===cc.key):fl==='VR'?todos.filter(l=>l.pagto==='VR'):todos.filter(l=>l.quem===fl);
+  const trkF=S.config.fixos.filter(f=>f.acompanhar);
+  const fxDe=l=>l.fixoId&&trkF.some(f=>f.id===l.fixoId);
+  /* filtro por categoria: 'f:ID' = gasto fixo acompanhado, 'p' = parceladas, 'c:Nome' = categoria */
+  const catOk=l=>{
+    const c=S.cat; if(!c) return true;
+    if(c==='p') return !!(l.grupo&&num(l.parcelas)>1);
+    if(c.slice(0,2)==='f:') return l.fixoId===c.slice(2);
+    return !fxDe(l)&&(CATS.indexOf(l.categoria)>=0?l.categoria:'Outros')===c.slice(2);
+  };
+  const base=(S.cat&&S.catAll)?S.lanc.slice().sort((a,b)=>(b.data||'').localeCompare(a.data||'')||num(b.criado)-num(a.criado)):todos;
+  const list0=fl==='Todos'?base:cc?base.filter(l=>ehCartao(l)&&cartaoDe(l)===cc.key):fl==='VR'?base.filter(l=>l.pagto==='VR'):base.filter(l=>l.quem===fl);
+  const list=list0.filter(catOk);
+  const catChips=[]; 
+  trkF.forEach(f=>{ if(S.lanc.some(l=>l.fixoId===f.id)) catChips.push(['f:'+f.id,f.nome||'Gasto fixo']); });
+  if(S.lanc.some(l=>l.grupo&&num(l.parcelas)>1)) catChips.push(['p','Parceladas']);
+  CATS.forEach(c=>{ if(S.lanc.some(l=>!fxDe(l)&&(CATS.indexOf(l.categoria)>=0?l.categoria:'Outros')===c)) catChips.push(['c:'+c,c]); });
+  const catHtml='<div class="chips" role="group" aria-label="Filtrar por categoria"><button class="chip" data-act="cat" data-c="" aria-pressed="'+(!S.cat)+'">Todas as categorias</button>'+catChips.map(x=>'<button class="chip" data-act="cat" data-c="'+esc(x[0])+'" aria-pressed="'+(S.cat===x[0])+'">'+esc(x[1])+'</button>').join('')+'</div>'+
+    (S.cat?'<label class="field" style="flex-direction:row;align-items:center;gap:10px"><input type="checkbox" data-act="cat-all"'+(S.catAll?' checked':'')+' style="width:20px;height:20px"><span>Mostrar de todos os meses</span></label>':'');
   const total=list.filter(l=>!l.reemb).reduce((a,l)=>a+num(l.valor),0), totReemb=list.filter(l=>l.reemb).reduce((a,l)=>a+num(l.valor),0);
   const chips=['Todos'].concat(QUEM,CARTOES.map(c=>c.curto).concat(['VR'])).map(q=>'<button class="chip" data-act="filtro" data-q="'+q+'" aria-pressed="'+(S.filter===q)+'">'+q+'</button>').join('');
   let body='';
@@ -1003,7 +1032,7 @@ function gastosView(){
     list.forEach(l=>{(dias[l.data]=dias[l.data]||[]).push(l);});
     body=Object.keys(dias).sort().reverse().map(dt=>{
       const p=dt.split('-').map(Number);
-      const lbl=new Date(p[0],p[1]-1,p[2]).toLocaleDateString('pt-BR',{weekday:'short',day:'numeric',month:'short'});
+      const lbl=new Date(p[0],p[1]-1,p[2]).toLocaleDateString('pt-BR',(S.cat&&S.catAll)?{weekday:'short',day:'numeric',month:'short',year:'numeric'}:{weekday:'short',day:'numeric',month:'short'});
       const items=dias[dt].map(l=>{
         const fx=k.isFx(l)?S.config.fixos.find(f=>f.id===l.fixoId):null;
         const parc=(l.grupo&&num(l.parcelas)>1)?num(l.parcela)+'/'+num(l.parcelas):'', nGrupo=parc?S.lanc.filter(x=>x.grupo===l.grupo).length:0;
@@ -1016,8 +1045,8 @@ function gastosView(){
       return '<div class="day"><h3>'+esc(lbl)+'</h3><div class="panel">'+items+'</div></div>';
     }).join('');
   }
-  return '<section class="sumline"><div><p class="eyebrow">'+esc(cap(mn))+'</p><p class="muted">'+list.length+(list.length===1?' lançamento':' lançamentos')+(totReemb>0?' · '+brl(totReemb)+' reembolsados, fora da conta':'')+'</p></div><b class="num">'+brl(total)+'</b></section>'+
-    '<div class="chips" role="group" aria-label="Filtrar por quem gastou">'+chips+'</div>'+(S.canWrite?'<button class="btn" data-act="imp-open" style="align-self:flex-start;min-height:42px;padding:6px 14px">Importar lançamentos</button>':'')+(list.length&&S.canWrite?'<p class="hint" style="margin:0">Toque no lápis ou na etiqueta para corrigir um lançamento. Compras no cartão aparecem no mês em que a fatura vence.</p>':'')+body;
+  return '<section class="sumline"><div><p class="eyebrow">'+esc((S.cat&&S.catAll)?'Todos os meses':cap(mn))+'</p><p class="muted">'+list.length+(list.length===1?' lançamento':' lançamentos')+(totReemb>0?' · '+brl(totReemb)+' reembolsados, fora da conta':'')+'</p></div><b class="num">'+brl(total)+'</b></section>'+
+    '<div class="chips" role="group" aria-label="Filtrar por quem gastou">'+chips+'</div>'+catHtml+(S.canWrite?'<button class="btn" data-act="imp-open" style="align-self:flex-start;min-height:42px;padding:6px 14px">Importar lançamentos</button>':'')+(list.length&&S.canWrite?'<p class="hint" style="margin:0">Toque no lápis ou na etiqueta para corrigir um lançamento. Compras no cartão aparecem no mês em que a fatura vence.</p>':'')+body;
 }
 
 function planoView(){
@@ -1391,6 +1420,34 @@ async function submitForm(e){
   }catch(ex){ $('#f-ok').disabled=false; writeFail(ex); }
 }
 
+/* ---------- atualizar o saldo real guardado (rendimento da caixinha) ---------- */
+let salQ='';
+function salCalc(q){
+  const k=calc(), ac=acumVerba(monthKey(S.month)), key=q.toLowerCase();
+  const aj=num((S.config.verbaAjuste||{})[key]), resta=(q==='Henrique'?k.vH-k.gH:k.vA-k.gA);
+  return {aj:aj, semAj:ac[q]-aj+resta, atual:ac[q]+resta};
+}
+function salOpen(q){
+  salQ=q; const c=salCalc(q);
+  $('#sal-title').textContent='Saldo de '+q;
+  $('#sal-info').textContent='Hoje o app mostra '+brl(c.atual)+'. Digite quanto realmente tem guardado agora (com o rendimento) e ele ajusta a diferença.';
+  $('#sal-v').value=String(Math.round(c.atual*100)/100).replace('.',',');
+  salDif(); $('#sal').hidden=false; setTimeout(()=>{ const e=$('#sal-v'); e.focus(); e.select(); },50);
+}
+function salDif(){
+  const c=salCalc(salQ), v=Math.round(parseValor($('#sal-v').value)*100)/100, d=v-c.atual;
+  $('#sal-dif').textContent=Math.abs(d)<0.005?'Sem mudança.':(d>0?'Rendimento/entrada de ':'Diferença de ')+(d>0?brl(d):'-'+brl(-d))+' em relação ao que o app mostra.';
+}
+$('#sal-v').addEventListener('input',salDif);
+$('#sal-x').addEventListener('click',()=>{ $('#sal').hidden=true; });
+$('#sal').addEventListener('click',e=>{ if(e.target.id==='sal') $('#sal').hidden=true; });
+$('#sal-ok').addEventListener('click',()=>{
+  const c=salCalc(salQ), v=Math.round(parseValor($('#sal-v').value)*100)/100;
+  S.config.verbaAjuste=Object.assign({henrique:0,amanda:0},S.config.verbaAjuste||{});
+  S.config.verbaAjuste[salQ.toLowerCase()]=Math.round((v-c.semAj)*100)/100;
+  markDirty(); $('#sal').hidden=true; toast('Saldo de '+salQ+' atualizado'); render();
+});
+
 /* ---------- importar lançamentos (bloco de texto) ---------- */
 const impNorm=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
 let impRows=[];
@@ -1505,6 +1562,9 @@ document.addEventListener('click',async e=>{
   else if(a==='novo-fixo') openSheet(t.dataset.id);
   else if(a==='fechar') closeSheet();
   else if(a==='filtro'){ S.filter=t.dataset.q; S.confirm=null; render(); }
+  else if(a==='cat'){ S.cat=t.dataset.c||''; if(!S.cat) S.catAll=false; S.confirm=null; render(); }
+  else if(a==='cat-all'){ S.catAll=!!t.checked; S.confirm=null; render(); }
+  else if(a==='sal-open') salOpen(t.dataset.q);
   else if(a==='edit-gasto') openEdit(t.dataset.id);
   else if(a==='del-grupo'){
     const l=S.lanc.find(x=>x.id===t.dataset.id); S.confirm=null; if(!l||!l.grupo||!db) return;
